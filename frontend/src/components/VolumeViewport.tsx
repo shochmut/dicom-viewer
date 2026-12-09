@@ -169,7 +169,7 @@ export default function VolumeViewport({
           manifest.instances.map((instance) => resolveApiUrl(instance.imageUrl)),
         )
 
-        await controllerRef.current?.loadImageIdsAsVolume(imageIds)
+        await controllerRef.current?.loadImageIdsAsVolume(imageIds, manifest.modality)
 
         if (abortController.signal.aborted || loadSequence !== loadSequenceRef.current) {
           return

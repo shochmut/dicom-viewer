@@ -164,7 +164,7 @@ function App() {
     viewerLoadState === 'ready'
       ? viewerMode === 'volume'
         ? 'Drag to rotate - Wheel to zoom'
-        : 'Drag to pan - Wheel to zoom'
+        : 'Wheel to scroll - Shift + wheel to zoom'
       : activeViewerMode.detail
 
   useEffect(() => {

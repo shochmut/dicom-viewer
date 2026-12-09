@@ -7,16 +7,19 @@ import {
 } from '@cornerstonejs/core'
 import { init as dicomImageLoaderInit } from '@cornerstonejs/dicom-image-loader'
 import { init as toolsInit } from '@cornerstonejs/tools'
-import type { Point3, VolumeViewport3D } from '@cornerstonejs/core'
+import type { Types, VolumeViewport3D } from '@cornerstonejs/core'
+
+type Point3 = Types.Point3
 
 export interface CornerstoneViewportController {
   loadImageIds: (imageIds: string[], initialImageIndex?: number) => Promise<void>
+  setInteractive: (isInteractive: boolean) => void
   resize: () => void
   destroy: () => void
 }
 
 export interface CornerstoneVolumeViewportController {
-  loadImageIdsAsVolume: (imageIds: string[]) => Promise<void>
+  loadImageIdsAsVolume: (imageIds: string[], modality: string | null) => Promise<void>
   setInteractive: (isInteractive: boolean) => void
   resize: () => void
   destroy: () => void
@@ -97,6 +100,7 @@ function rotatePoint(point: Point3, axis: Point3, angle: number): Point3 {
 
 export async function createCornerstoneViewport(
   element: HTMLDivElement,
+  onImageChange: (imageIndex: number, imageCount: number) => void,
 ): Promise<CornerstoneViewportController> {
   await ensureCornerstoneReady()
 
@@ -104,6 +108,7 @@ export async function createCornerstoneViewport(
   const renderingEngineId = `sample-rendering-engine-${viewportSuffix}`
   const viewportId = `sample-viewport-${viewportSuffix}`
   const renderingEngine = new RenderingEngine(renderingEngineId)
+  let isInteractive = false
   let isDragging = false
   let dragStartX = 0
   let dragStartY = 0
@@ -155,6 +160,15 @@ export async function createCornerstoneViewport(
   function handleWheel(event: WheelEvent) {
     event.preventDefault()
 
+    if (!isInteractive || event.deltaY === 0) {
+      return
+    }
+
+    if (!event.shiftKey) {
+      viewport.scroll(Math.sign(event.deltaY), false, false)
+      return
+    }
+
     const currentZoom = viewport.getZoom()
     const zoomFactor = event.deltaY < 0 ? 1.12 : 1 / 1.12
     const nextZoom = Math.min(20, Math.max(0.1, currentZoom * zoomFactor))
@@ -163,6 +177,12 @@ export async function createCornerstoneViewport(
     viewport.render()
   }
 
+  function handleNewImage(event: Event) {
+    const { imageIdIndex } = (event as Types.EventTypes.StackNewImageEvent).detail
+    onImageChange(imageIdIndex, viewport.getImageIds().length)
+  }
+
+  element.addEventListener(CoreEnums.Events.STACK_NEW_IMAGE, handleNewImage)
   element.addEventListener('mousedown', handleMouseDown)
   element.addEventListener('mouseleave', stopDragging)
   element.addEventListener('wheel', handleWheel, { passive: false })
@@ -179,10 +199,14 @@ export async function createCornerstoneViewport(
       viewport.resetCamera()
       viewport.render()
     },
+    setInteractive: (nextIsInteractive) => {
+      isInteractive = nextIsInteractive
+    },
     resize: () => {
       renderingEngine.resize(true, true)
     },
     destroy: () => {
+      element.removeEventListener(CoreEnums.Events.STACK_NEW_IMAGE, handleNewImage)
       element.removeEventListener('mousedown', handleMouseDown)
       element.removeEventListener('mouseleave', stopDragging)
       element.removeEventListener('wheel', handleWheel)
@@ -302,7 +326,7 @@ export async function createCornerstoneVolumeViewport(
   window.addEventListener('mouseup', stopDragging)
 
   return {
-    loadImageIdsAsVolume: async (imageIds: string[]) => {
+    loadImageIdsAsVolume: async (imageIds, modality) => {
       if (!viewport) {
         throw new Error('The 3D volume viewport is not ready.')
       }
@@ -318,7 +342,24 @@ export async function createCornerstoneVolumeViewport(
         volume.load()
       }
 
-      await viewport.setVolumes([{ volumeId }])
+      await viewport.setVolumes([{
+        volumeId,
+        callback: ({ volumeActor }) => {
+          if (modality !== 'MR') {
+            return
+          }
+
+          const property = volumeActor.getProperty()
+          const [lower, upper] = property.getRGBTransferFunction(0).getRange()
+          const opacity = property.getScalarOpacity(0)
+          const transparentThrough = Math.max(0, lower)
+
+          // MRI background can be black in the color map and still occlude the anatomy.
+          opacity.removeAllPoints()
+          opacity.addPoint(transparentThrough, 0)
+          opacity.addPoint(Math.max(transparentThrough + 1, upper), 1)
+        },
+      }])
       viewport.resetCamera()
       viewport.render()
 

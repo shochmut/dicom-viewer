@@ -124,8 +124,8 @@ def test_viewport_manifest_returns_renderable_instances(client: TestClient) -> N
     assert payload["studyUid"] == study_uid
     assert payload["seriesUid"] == series_uid
     assert payload["instanceCount"] == len(payload["instances"])
-    assert payload["initialImageIndex"] == 0
     assert payload["instances"]
+    assert payload["initialImageIndex"] == len(payload["instances"]) // 2
     assert payload["instances"][0]["contentType"] == "application/dicom"
     assert "/instances/" in payload["instances"][0]["imageUrl"]
 
