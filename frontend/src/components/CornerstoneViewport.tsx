@@ -53,12 +53,14 @@ export default function CornerstoneViewport({
   const [controllerReady, setControllerReady] = useState(false)
   const [loadState, setLoadState] = useState<ViewportLoadState>('loading')
   const [message, setMessage] = useState<string | null>('Checking viewer services.')
+  const [imagePosition, setImagePosition] = useState<{ index: number; count: number } | null>(null)
 
   onStateChangeRef.current = onStateChange
 
   function applyState(nextState: ViewportLoadState, nextMessage: string | null) {
     setLoadState(nextState)
     setMessage(nextMessage)
+    controllerRef.current?.setInteractive(nextState === 'ready')
     onStateChangeRef.current?.(nextState, nextMessage)
   }
 
@@ -70,7 +72,11 @@ export default function CornerstoneViewport({
       return
     }
 
-    void createCornerstoneViewport(viewportElement)
+    void createCornerstoneViewport(viewportElement, (index, count) => {
+      if (isActive) {
+        setImagePosition({ index, count })
+      }
+    })
       .then((controller) => {
         if (!isActive) {
           controller.destroy()
@@ -165,7 +171,7 @@ export default function CornerstoneViewport({
 
         applyState(
           'ready',
-          `${manifest.modality ?? 'DICOM'} series ready. Drag to pan and use the mouse wheel to zoom.`,
+          `${manifest.modality ?? 'DICOM'} series ready.`,
         )
       } catch (error) {
         if (abortController.signal.aborted || loadSequence !== loadSequenceRef.current) {
@@ -205,7 +211,12 @@ export default function CornerstoneViewport({
         </div>
       )}
       {loadState === 'ready' && (
-        <div className="viewport-hint">Drag to pan. Mouse wheel zooms the active image.</div>
+        <div className="viewport-hint">
+          {imagePosition && (
+            <span>Image {imagePosition.index + 1} / {imagePosition.count}. </span>
+          )}
+          Wheel to scroll. Shift + wheel to zoom. Drag to pan.
+        </div>
       )}
     </div>
   )

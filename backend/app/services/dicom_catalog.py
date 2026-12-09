@@ -351,7 +351,7 @@ def load_series_viewport_manifest(
         series_description=viewport_record.series_description,
         modality=viewport_record.modality,
         instance_count=len(viewport_record.instances),
-        initial_image_index=0,
+        initial_image_index=len(viewport_record.instances) // 2,
         instances=[
             RenderableInstanceResponse(
                 instance_id=current_instance.instance_id,
